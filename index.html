@@ -721,6 +721,185 @@
     </style>
 </head>
 <body id="cuerpo">
+    <!-- ===== MEJORAS RS ART: pegar justo debajo de <body id="cuerpo"> ===== -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,700;0,900;1,900&display=swap');
+#intro,#intro *,#inicio,#inicio *:not(i){font-family:'Inter',Arial,Helvetica,sans-serif!important}
+#intro{position:fixed;inset:0;z-index:99999;background:#0F091A;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;cursor:pointer;animation:introOut 1s ease 3.4s forwards}
+#intro h1{font-size:clamp(64px,19vw,220px);font-weight:900;font-style:italic;line-height:1;letter-spacing:-.04em;animation:introIn 1.6s cubic-bezier(.16,1,.3,1) both}
+#intro h1 b{color:#C6FF00}
+#intro p{margin-top:24px;font-size:clamp(10px,2.6vw,16px);letter-spacing:.45em;color:#bbb;animation:introIn 1.6s ease 1s both}
+@keyframes introIn{from{opacity:0;transform:scale(1.25);filter:blur(16px)}to{opacity:1;transform:none;filter:none}}
+@keyframes introOut{to{opacity:0;transform:scale(1.08);visibility:hidden}}
+#timbreFlotante{display:none!important}
+.fade-in-up{animation:none!important}
+section.container{perspective:1200px}
+.menu-timbre{background:#E91E63;color:#fff;border-color:#E91E63}
+@media(max-width:1200px){
+ .menu-hamburger{display:block}
+ .menu-items{display:none;position:absolute;top:100%;left:0;width:100%;flex-direction:column;background:#0F091A;padding:15px}
+ .menu-items.open{display:flex;max-height:80vh;overflow-y:auto}
+}
+</style>
+
+<div id="intro" onclick="this.remove()">
+  <h1><b>RS</b> ART</h1>
+  <p>ARTE - RESILIENCIA - TECNOLOGÍA</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const estilo = { background:'#0F091A', color:'#fff', confirmButtonColor:'#E91E63',
+                   customClass:{ popup:'premium-swal-popup' } };
+
+  /* 1. CORRECCIÓN: ya no se envían avisos al presionar cualquier botón */
+  window.tocarTimbreSolo = () => {};
+  document.dispatchEvent(new MouseEvent('mouseup'));
+
+  /* 2. TIMBRE EN EL MENÚ (pide confirmación) */
+  const menu = $('menuItems'), btnAdmin = menu.querySelector('.btn-admin');
+  const timbre = document.createElement('button');
+  timbre.className = 'btn-admin menu-timbre';
+  timbre.innerHTML = '<i class="fas fa-bell"></i> Atención rápida';
+  let ultimo = 0;
+  timbre.onclick = async () => {
+    closeMenu();
+    if (Date.now() - ultimo < 30000) return Swal.fire({ ...estilo, title:'Ya avisamos', text:'Enseguida te atendemos.' });
+    const r = await Swal.fire({ ...estilo, title:'¿Quieres que te atiendan?', input:'text',
+      inputPlaceholder:'Tu nombre y teléfono', showCancelButton:true,
+      confirmButtonText:'Tocar timbre', cancelButtonText:'Cancelar',
+      inputValidator: v => !v.trim() && 'Escribe tu nombre o teléfono' });
+    if (!r.isConfirmed) return;
+    await db.ref('alarma_evento').set({ id:Math.random(), tipo:'TIMBRE', info:r.value, timestamp:Date.now() });
+    ultimo = Date.now();
+    Swal.fire({ ...estilo, icon:'success', title:'Aviso enviado' });
+  };
+  menu.insertBefore(timbre, btnAdmin);
+
+  /* 3. ALARMA DEL ADMIN: timbre y compras */
+  let audio, sirena, visto;
+  window.activarMonitorAlarma = () => {
+    db.ref('alarma_evento').off();
+    db.ref('alarma_evento').on('value', snap => {
+      const d = snap.val();
+      if (!d || d.id === visto || Date.now() - d.timestamp > 60000) return;
+      visto = d.id;
+      clearInterval(sirena);
+      let alto = false;
+      sirena = setInterval(() => {
+        const o = audio.createOscillator();
+        o.frequency.value = (alto = !alto) ? 960 : 640;
+        o.connect(audio.destination); o.start(); o.stop(audio.currentTime + .25);
+      }, 300);
+      $('cuerpo').classList.add('alarm-on');
+      Swal.fire({ ...estilo, icon:'warning', title:d.tipo, text:d.info, confirmButtonText:'Atendido' })
+        .then(() => { clearInterval(sirena); $('cuerpo').classList.remove('alarm-on'); });
+    });
+  };
+
+  /* 4. ACCESO ADMIN CON EL DISEÑO DE LA PÁGINA */
+  window.modoAdmin = async () => {
+    closeMenu();
+    const r = await Swal.fire({ ...estilo, title:'<b style="color:#C6FF00"><i>RS ART</i></b>',
+      text:'Clave de administrador', input:'password', confirmButtonText:'Entrar',
+      inputAttributes:{ autocomplete:'off' },
+      preConfirm: v => v === '2025' || Swal.showValidationMessage('Clave incorrecta') });
+    if (!r.isConfirmed) return;
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    $('panelAdmin').classList.remove('hidden');
+    escucharPedidos(); activarMonitorAlarma(); calcularVentasDia(); cargarProductosCaja(); historial();
+  };
+
+  /* 5. RS ART LAB */
+  $('contacto').insertAdjacentHTML('beforebegin', `
+    <section id="lab" class="container mx-auto p-4 md:p-6 seccion-menu">
+      <div class="bg-white/5 rounded-3xl p-6 md:p-12 border border-white/10">
+        <h2 class="text-2xl md:text-4xl font-black italic mb-8">RS ART <span class="text-[var(--lime)]">LAB</span></h2>
+        <div id="lab-botones" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+      </div>
+    </section>`);
+  const link = document.createElement('a');
+  link.className = 'menu-item'; link.href = '#lab';
+  link.innerHTML = '<i class="fas fa-flask"></i> Lab';
+  link.onclick = () => scrollToSection('lab');
+  menu.insertBefore(link, menu.querySelector('[href="#contacto"]'));
+
+  const rejilla = $('panelAdmin').querySelector('.grid');
+  rejilla.insertAdjacentHTML('beforeend', `
+    <div class="bg-white/5 p-6 rounded-[30px] border border-white/10 xl:col-span-3">
+      <h3 class="text-xl font-bold italic text-[var(--lime)] mb-4">RS ART LAB</h3>
+      <input id="lab-titulo" placeholder="Título del botón" class="w-full bg-black/40 p-4 rounded-xl border border-white/10 text-xs mb-3">
+      <input id="lab-url" type="url" placeholder="https://enlace-de-la-pagina" class="w-full bg-black/40 p-4 rounded-xl border border-white/10 text-xs mb-3">
+      <button id="lab-crear" class="w-full bg-[var(--magenta)] font-black py-4 rounded-xl text-xs uppercase">Crear botón</button>
+      <div id="lab-lista" class="mt-4 space-y-2"></div>
+    </div>
+    <div class="bg-white/5 p-6 rounded-[30px] border border-white/10 xl:col-span-3">
+      <h3 class="text-xl font-bold italic text-[var(--lime)] mb-4">TODOS LOS TRABAJOS Y VENTAS</h3>
+      <input id="hist-buscar" placeholder="Buscar cliente, teléfono o producto" class="w-full bg-black/40 p-4 rounded-xl border border-white/10 text-xs mb-3">
+      <div class="overflow-auto max-h-96"><table class="w-full text-xs text-left">
+        <thead><tr class="text-gray-400"><th class="p-2">Fecha</th><th class="p-2">Cliente</th><th class="p-2">Teléfono</th><th class="p-2">Trabajo / productos</th><th class="p-2">Total USD</th><th class="p-2">Estado</th></tr></thead>
+        <tbody id="hist-body"></tbody></table></div>
+      <p id="hist-total" class="mt-3 font-black text-[var(--lime)]"></p>
+    </div>`);
+
+  $('lab-crear').onclick = () => {
+    const titulo = $('lab-titulo').value.trim(), url = $('lab-url').value.trim();
+    if (!titulo || !/^https?:\/\//i.test(url)) return Swal.fire({ ...estilo, text:'Escribe un título y un enlace que empiece con https://' });
+    db.ref('lab').push({ titulo, url })
+      .then(() => { $('lab-titulo').value = $('lab-url').value = ''; })
+      .catch(e => Swal.fire({ ...estilo, icon:'error', title:'No se guardó', text:e.message }));
+  };
+  db.ref('lab').on('value', snap => {
+    $('lab-botones').innerHTML = $('lab-lista').innerHTML = '';
+    snap.forEach(c => {
+      const { titulo, url } = c.val();
+      $('lab-botones').insertAdjacentHTML('beforeend', `<a href="${esc(url)}" target="_blank" rel="noopener" class="btn-magenta p-5 rounded-2xl font-black text-center uppercase text-sm">${esc(titulo)}</a>`);
+      const fila = document.createElement('div');
+      fila.className = 'flex justify-between bg-white/10 p-3 rounded-xl text-xs';
+      fila.innerHTML = `<span>${esc(titulo)}</span><button class="text-red-400">Eliminar</button>`;
+      fila.lastChild.onclick = () => confirm('¿Eliminar este botón?') && c.ref.remove();
+      $('lab-lista').appendChild(fila);
+    });
+    if (!snap.exists()) $('lab-botones').innerHTML = '<p class="text-gray-500 text-sm">Pronto habrá proyectos aquí.</p>';
+  });
+
+  /* 6. CUADRO DE HISTORIAL */
+  let pedidos = [];
+  const pintar = () => {
+    const q = $('hist-buscar').value.toLowerCase();
+    const filas = pedidos.map(p => ({ ...p, detalle:(p.items || []).map(i => `${i.nombre} x${i.cantidad}`).join(', ') }))
+      .filter(p => `${p.nombre} ${p.tel} ${p.detalle}`.toLowerCase().includes(q)).reverse();
+    $('hist-body').innerHTML = filas.map(p => `<tr class="border-t border-white/10">
+      <td class="p-2">${esc(p.fecha)}</td><td class="p-2">${esc(p.nombre)}</td><td class="p-2">${esc(p.tel)}</td>
+      <td class="p-2">${esc(p.detalle)}</td><td class="p-2">$${(+p.totalUSD || 0).toFixed(2)}</td>
+      <td class="p-2">${p.completado ? '✅ Completado' : '⏳ Pendiente'}</td></tr>`).join('');
+    $('hist-total').textContent = `${filas.length} registros · $${filas.reduce((s, p) => s + (+p.totalUSD || 0), 0).toFixed(2)} USD`;
+  };
+  const historial = () => {
+    db.ref('pedidos').on('value', s => { pedidos = Object.values(s.val() || {}); pintar(); });
+  };
+  $('hist-buscar').oninput = pintar;
+
+  /* 7. ANIMACIONES QUE SE TRANSFORMAN CON EL SCROLL */
+  if (window.gsap && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    gsap.registerPlugin(ScrollTrigger);
+    gsap.utils.toArray('section.container > div').forEach(el => {
+      if (el.parentElement.id === 'inicio') return;
+      gsap.from(el, { y:90, scale:.9, rotationX:10, opacity:.15, ease:'none',
+        scrollTrigger:{ trigger:el, start:'top bottom', end:'top 65%', scrub:.8 } });
+    });
+    gsap.to('#inicio > div:first-child', { scale:.8, y:80, opacity:.2, ease:'none',
+      scrollTrigger:{ trigger:'#inicio', start:'top top', end:'+=450', scrub:.8 } });
+    new ResizeObserver(() => ScrollTrigger.refresh()).observe($('lista-contenido'));
+  }
+});
+</script>
+<!-- ===== FIN DE LAS MEJORAS ===== -->
 
     <!-- FONDO 3D -->
     <div id="fondo-3d"></div>
