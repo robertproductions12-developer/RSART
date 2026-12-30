@@ -3378,5 +3378,214 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <!-- ===== FIN MEJORAS RS ART 2 ===== -->
+    <!-- ===== MEJORAS RS ART 3: pegar justo ANTES de </body> (debajo de las mejoras 2) ===== -->
+<style>
+.hoja{position:fixed;inset:0;z-index:1000;background:rgba(5,2,10,.82);display:flex;align-items:center;justify-content:center;padding:16px}
+.hoja-caja{width:100%;max-width:460px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;background:#160e27;border:1px solid rgba(198,255,0,.35);border-radius:22px;overflow:hidden}
+.hoja-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #ffffff14;font-weight:900;font-size:18px}
+.hoja-x{width:38px;height:38px;border-radius:50%;background:#ffffff14;font-size:22px}
+.hoja-cuerpo{overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.hoja-pie{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #ffffff14;display:flex;flex-direction:column;gap:8px}
+.campo{display:block;width:100%;min-width:0;background:#ffffff0f;border:1px solid #ffffff22;border-radius:12px;padding:12px;font-size:16px;color:#fff}
+.campo option{background:#160e27}
+.btn-1,.btn-2{display:block;width:100%;text-align:center;padding:14px;border-radius:14px;font-weight:900;font-size:15px}
+.btn-1{background:#E91E63;color:#fff}
+.btn-2{border:1px solid #ffffff33}
+.item{display:flex;align-items:center;gap:8px;background:#ffffff0a;border-radius:12px;padding:8px 10px;font-size:13px}
+.item>div{flex:1;min-width:0}
+.item button{width:32px;height:32px;border-radius:9px;background:#ffffff17;flex-shrink:0}
+.entregas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.entregas label{border:1px solid #ffffff22;border-radius:12px;padding:10px 4px;text-align:center;font-size:12px;font-weight:700}
+.entregas input{display:none}
+.entregas label:has(:checked){background:#C6FF00;color:#0F091A}
+.swal2-input{width:100%!important;margin:6px 0!important;box-sizing:border-box;font-size:16px!important}
+@media(max-width:600px){.hoja{padding:8px;align-items:flex-end}}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const estilo = { background:'#0F091A', color:'#fff', confirmButtonColor:'#E91E63' };
+
+  const cerrar = () => { document.querySelector('.hoja')?.remove(); document.body.style.overflow = ''; };
+  const hoja = (titulo, cuerpo, pie) => {
+    cerrar();
+    const h = document.createElement('div');
+    h.className = 'hoja';
+    h.innerHTML = `<div class="hoja-caja"><div class="hoja-top"><span>${titulo}</span><button class="hoja-x" aria-label="Cerrar">&times;</button></div>
+      <div class="hoja-cuerpo">${cuerpo}</div><div class="hoja-pie">${pie}</div></div>`;
+    h.querySelector('.hoja-x').onclick = cerrar;
+    h.onclick = e => { e.stopPropagation(); if (e.target === h) cerrar(); };
+    document.body.appendChild(h);
+    document.body.style.overflow = 'hidden';
+    return h;
+  };
+
+  /* EL CARRITO SE CONSERVA aunque recargue la página */
+  const contador = $('cart-count');
+  const contar = () => contador.textContent = carrito.reduce((s, p) => s + p.cantidad, 0);
+  new MutationObserver(() => {
+    localStorage.setItem('rsart-carrito', JSON.stringify(carrito.map(({ key, nombre, precio, cantidad }) => ({ key, nombre, precio, cantidad }))));
+  }).observe(contador, { childList:true });
+  try { carrito.push(...JSON.parse(localStorage.getItem('rsart-carrito') || '[]')); } catch (e) {}
+  contar();
+
+  /* Comprimir el capture */
+  const comprimir = archivo => new Promise((ok, mal) => {
+    const img = new Image(), url = URL.createObjectURL(archivo);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = img.width * k; c.height = img.height * k;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', .72));
+    };
+    img.onerror = () => mal(new Error('No se pudo leer la imagen'));
+    img.src = url;
+  });
+
+  /* PANTALLA DE COMPRA */
+  const total = () => carrito.reduce((s, p) => s + p.precio * p.cantidad, 0);
+  window.actualizarModalCarrito = () => {
+    let capture = '';
+    const h = hoja('Tu pedido', `
+      <div id="k-items" style="display:flex;flex-direction:column;gap:6px"></div>
+      <input id="k-nombre" class="campo" placeholder="Tu nombre completo" autocomplete="name">
+      <input id="k-tel" class="campo" type="tel" placeholder="Tu número (0412...)" autocomplete="tel">
+      <select id="k-metodo" class="campo"><option value="">Método de pago</option><option>Pago Móvil</option><option>Transferencia</option><option>Efectivo</option><option>Punto de Venta</option></select>
+      <div id="k-info" style="font-size:13px;color:#C6FF00;white-space:pre-line"></div>
+      <input id="k-ref" class="campo" placeholder="Referencia del pago">
+      <label class="btn-2" style="border-style:dashed"><i class="fas fa-camera"></i> <span id="k-txt">Adjuntar capture del pago</span><input id="k-foto" type="file" accept="image/*" hidden></label>
+      <img id="k-vista" hidden style="max-height:160px;object-fit:contain;border-radius:12px">
+      <div class="entregas">
+        <label><input type="radio" name="ent" value="rojo">Urgente<br>24h</label>
+        <label><input type="radio" name="ent" value="amarillo">Mediano<br>3 días</label>
+        <label><input type="radio" name="ent" value="verde" checked>Largo<br>7 días</label>
+      </div>
+      <textarea id="k-obs" class="campo" rows="2" placeholder="Dirección o detalles (opcional)"></textarea>`, `
+      <div id="k-total" style="display:flex;justify-content:space-between;font-weight:900"></div>
+      <button id="k-ok" class="btn-1">Confirmar compra</button>
+      <button id="k-volver" class="btn-2">Seguir comprando</button>`);
+
+    const pintar = () => {
+      $('k-items').innerHTML = carrito.map((p, i) => `<div class="item"><div><b>${esc(p.nombre)}</b><br>$${(+p.precio).toFixed(2)}</div>
+        <button data-i="${i}" data-d="-1">−</button><b>${p.cantidad}</b><button data-i="${i}" data-d="1">+</button>
+        <button data-i="${i}" data-d="0" aria-label="Eliminar"><i class="fas fa-trash"></i></button></div>`).join('');
+      $('k-total').innerHTML = `<span>$${total().toFixed(2)}</span><span style="color:#C6FF00">Bs ${(total() * tasaCambio).toFixed(2)}</span>`;
+    };
+    pintar();
+    $('k-items').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const i = +b.dataset.i, d = +b.dataset.d, p = carrito[i];
+      const stock = productosData.find(x => x.key === p.key)?.stock || 0;
+      if (d > 0 && p.cantidad >= stock) return Swal.fire({ ...estilo, text:'No hay más unidades' });
+      p.cantidad += d;
+      if (!d || p.cantidad < 1) carrito.splice(i, 1);
+      contar();
+      carrito.length ? pintar() : cerrar();
+    };
+    $('k-volver').onclick = cerrar;
+    $('k-metodo').onchange = e => {
+      const llave = { 'Pago Móvil':'movil', 'Transferencia':'banco', 'Efectivo':'efectivo', 'Punto de Venta':'puntoventa' }[e.target.value];
+      $('k-info').textContent = configPagos[llave] || '';
+    };
+    $('k-foto').onchange = async e => {
+      if (!e.target.files[0]) return;
+      try {
+        capture = await comprimir(e.target.files[0]);
+        $('k-vista').src = capture; $('k-vista').hidden = false;
+        $('k-txt').textContent = 'Cambiar capture';
+      } catch (err) { Swal.fire({ ...estilo, text:err.message }); }
+    };
+
+    $('k-ok').onclick = async () => {
+      const v = id => $(id).value.trim();
+      const nombre = v('k-nombre'), tel = v('k-tel'), metodo = v('k-metodo'), ref = v('k-ref');
+      const pideRef = metodo === 'Pago Móvil' || metodo === 'Transferencia';
+      if (!nombre || tel.replace(/\D/g, '').length < 10 || !metodo || (pideRef && !ref))
+        return Swal.fire({ ...estilo, text:'Completa nombre, número, método de pago y referencia' });
+      const falta = carrito.find(p => (productosData.find(x => x.key === p.key)?.stock || 0) < p.cantidad);
+      if (falta) return Swal.fire({ ...estilo, text:`No hay suficiente stock de ${falta.nombre}` });
+
+      const boton = $('k-ok');
+      boton.disabled = true; boton.textContent = 'Enviando...';
+      const status = h.querySelector('[name=ent]:checked').value;
+      const items = carrito.map(i => ({ nombre:i.nombre, cantidad:i.cantidad, precioUSD:+i.precio }));
+      const totalUSD = total(), totalBs = totalUSD * tasaCambio;
+      try {
+        const nuevo = db.ref('pedidos').push();
+        if (capture) await db.ref('comprobantes/' + nuevo.key).set(capture);
+        await nuevo.set({ items, totalUSD, totalBs, metodo, tel, nombre, ref:ref || metodo, obs:v('k-obs'), status,
+          tasa:tasaCambio, fecha:new Date().toLocaleString(), timestamp:Date.now(), comprobante:!!capture });
+        for (const i of carrito) await db.ref(`productos/${i.key}/stock`).transaction(s => (s || 0) - i.cantidad);
+        db.ref('alarma_evento').set({ id:Math.random(), tipo:'COMPRA', info:`$${totalUSD.toFixed(2)} (${nombre})`, timestamp:Date.now() });
+        carrito.length = 0; contar();
+        const msg = `*PEDIDO RS ART*\nCliente: ${nombre}\nNúmero: ${tel}\n` + items.map(i => `${i.nombre} x${i.cantidad}`).join('\n') +
+          `\nTotal: $${totalUSD.toFixed(2)} | Bs ${totalBs.toFixed(2)}\nPago: ${metodo} ${ref}` + (capture ? '\n(Capture recibido en el sistema)' : '');
+        const fin = hoja('¡Pedido recibido!', `<p>${esc(configExito.mensaje)}</p>`,
+          `<a class="btn-1" style="background:#25D366" target="_blank" href="https://wa.me/${String(numeroWhatsApp).replace(/\D/g, '')}?text=${encodeURIComponent(msg)}">Avisar por WhatsApp</a><button class="btn-2">Cerrar</button>`);
+        fin.querySelector('button.btn-2').onclick = cerrar;
+      } catch (err) {
+        boton.disabled = false; boton.textContent = 'Confirmar compra';
+        Swal.fire({ ...estilo, icon:'error', title:'No se envió', text:err.message });
+      }
+    };
+  };
+
+  /* ADMIN: ver el capture de cada pedido */
+  let conCapture = new Set();
+  db.ref('pedidos').on('value', s => {
+    conCapture = new Set(Object.entries(s.val() || {}).filter(([, p]) => p.comprobante).map(([k]) => k));
+  });
+  const lista = $('lista-pedidos');
+  new MutationObserver(() => {
+    lista.querySelectorAll('button[onclick^="borrarPedidoIndividual"]').forEach(b => {
+      const key = b.getAttribute('onclick').split("'")[1], tarjeta = b.parentElement.parentElement;
+      if (!conCapture.has(key) || tarjeta.querySelector('.ver-capture')) return;
+      const ver = document.createElement('button');
+      ver.className = 'ver-capture btn-2'; ver.style.marginTop = '10px';
+      ver.innerHTML = '<i class="fas fa-image"></i> Ver capture del pago';
+      ver.onclick = async () => {
+        const img = (await db.ref('comprobantes/' + key).once('value')).val();
+        if (!img) return;
+        const h = hoja('Capture del pago', `<img src="${esc(img)}" style="width:100%">`, `<a class="btn-1" download="pago-${esc(key)}.jpg" href="${esc(img)}">Descargar</a>`);
+        h.style.zIndex = 1050;
+      };
+      tarjeta.appendChild(ver);
+    });
+  }).observe(lista, { childList:true, subtree:true });
+
+  /* ATENCIÓN RÁPIDA (cliente en el local): solo nombre */
+  const timbre = document.querySelector('.menu-timbre');
+  const dejarNumero = timbre.onclick;
+  let ultimo = 0;
+  timbre.onclick = () => {
+    closeMenu();
+    const h = hoja('Atención rápida', '<p style="color:#bbb">¿Estás en el local? Escribe tu nombre y vamos contigo.</p><input id="a-nom" class="campo" placeholder="Tu nombre">',
+      '<button id="a-ok" class="btn-1"><i class="fas fa-bell"></i> Llamar para que me atiendan</button>');
+    $('a-ok').onclick = async () => {
+      const nombre = $('a-nom').value.trim();
+      if (!nombre) return $('a-nom').focus();
+      if (Date.now() - ultimo < 30000) return Swal.fire({ ...estilo, text:'Ya avisamos, enseguida vamos' });
+      ultimo = Date.now();
+      try {
+        await db.ref('alarma_evento').set({ id:Math.random(), tipo:'ATENCIÓN EN EL LOCAL', info:nombre, timestamp:Date.now() });
+        h.querySelector('.hoja-cuerpo').innerHTML = `<p style="text-align:center;font-size:18px">Listo, ${esc(nombre)}. Ya vamos contigo.</p>`;
+        h.querySelector('.hoja-pie').innerHTML = '<button class="btn-2">Cerrar</button>';
+        h.querySelector('.hoja-pie button').onclick = cerrar;
+      } catch (err) { ultimo = 0; Swal.fire({ ...estilo, icon:'error', text:err.message }); }
+    };
+  };
+
+  /* Quien no está en el local deja su número desde Contacto */
+  const idea = document.createElement('button');
+  idea.className = 'btn-2 mt-3';
+  idea.innerHTML = '<i class="fas fa-phone"></i> Déjanos tu número';
+  idea.onclick = dejarNumero;
+  $('contacto-email').closest('.space-y-4').after(idea);
+});
+</script>
+<!-- ===== FIN MEJORAS RS ART 3 ===== -->
 </body>
 </html>
