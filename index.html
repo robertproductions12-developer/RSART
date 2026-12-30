@@ -3154,5 +3154,229 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
     </script>
+    <!-- ===== MEJORAS RS ART 2: pegar justo ANTES de </body> ===== -->
+<style>
+/* Menú lateral en móviles */
+@media(max-width:1200px){
+ .menu-nav{backdrop-filter:none!important}
+ .menu-hamburger{font-size:30px;padding:8px 10px}
+ #menuItems{display:flex;position:fixed;top:0;right:0;left:auto;width:min(82vw,320px);height:100vh;height:100dvh;max-height:none;
+  flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;overflow-y:auto;padding:70px 18px 24px;gap:8px;background:#0F091A;
+  border-left:2px solid #C6FF00;transform:translateX(100%);visibility:hidden;transition:.3s}
+ #menuItems.open{transform:none;visibility:visible}
+ #menuItems .menu-item,#menuItems .btn-admin{width:100%;flex-shrink:0;font-size:15px;padding:14px 16px;margin:0;text-align:left;justify-content:flex-start;border-radius:12px}
+ #menuItems .menu-item{background:rgba(255,255,255,.05)}
+ .menu-hamburger{position:relative;z-index:101}
+}
+/* Panel tipo dashboard */
+#dash{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px;align-items:start}
+#dash-nav{position:sticky;top:0;display:flex;flex-direction:column;gap:6px}
+#dash-nav button{text-align:left;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.05);font-weight:700;font-size:14px}
+#dash-nav button.activo{background:#C6FF00;color:#0F091A}
+#dash-nav i{width:24px}
+#dash-main>div:not(.ver){display:none!important}
+#dash-abrir{display:none}
+@media(max-width:900px){
+ #dash{display:block}
+ #dash-abrir{display:block;width:100%;background:#C6FF00;color:#0F091A;font-weight:900;padding:14px;border-radius:14px;margin-bottom:16px}
+ #dash-nav{position:fixed;left:0;top:0;bottom:0;width:min(80vw,290px);background:#160e27;padding:20px;overflow-y:auto;z-index:20;transform:translateX(-105%);transition:.3s}
+ #dash-nav.open{transform:none}
+}
+.btn-wa{display:inline-block;margin:4px 0;background:#25D366;color:#06210f;font-weight:800;padding:8px 12px;border-radius:10px;font-size:12px}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const estilo = { background:'#0F091A', color:'#fff', confirmButtonColor:'#E91E63' };
+
+  /* Número en formato internacional (Venezuela por defecto) */
+  const numero = t => {
+    let n = String(t).replace(/\D/g, '').replace(/^00/, '');
+    if (n.startsWith('0')) n = '58' + n.slice(1);
+    else if (n.length === 10 && n.startsWith('4')) n = '58' + n;
+    return n;
+  };
+  const botonWA = (tel, nombre) => {
+    const a = document.createElement('a');
+    const msg = `¡Hola ${nombre || ''}! Te escribimos de parte de RS ART VISUAL. Aquí estamos, cuéntanos tu idea.`;
+    a.className = 'btn-wa'; a.target = '_blank'; a.rel = 'noopener';
+    a.href = `https://wa.me/${numero(tel)}?text=${encodeURIComponent(msg)}`;
+    a.innerHTML = `<i class="fab fa-whatsapp"></i> ${esc(tel)}`;
+    return a;
+  };
+
+  /* 1. DASHBOARD DEL ADMIN */
+  const panel = $('panelAdmin'), rejilla = panel.querySelector('.grid');
+  const tarjeta = id => $(id).closest('.space-y-4').parentElement;
+  const vistas = [
+    ['Pedidos', 'fa-inbox', $('lista-pedidos').parentElement],
+    ['Caja', 'fa-cash-register', $('ticket-productos').closest('.grid').parentElement],
+    ['Productos', 'fa-box', $('inventario-lista').parentElement],
+    ['Secciones', 'fa-layer-group', $('lista-secciones').parentElement],
+    ['Historial', 'fa-table', $('hist-total').parentElement],
+    ['Configuración', 'fa-sliders', tarjeta('conf-exito-msg')],
+    ['Pagos', 'fa-building-columns', tarjeta('conf-pago-movil')],
+    ['Contenido', 'fa-pen', tarjeta('conf-texto-inicio')],
+    ['Lab', 'fa-flask', $('lab-lista').parentElement]
+  ];
+  const dash = document.createElement('div');
+  dash.id = 'dash';
+  dash.innerHTML = '<button id="dash-abrir"></button><nav id="dash-nav"></nav><div id="dash-main"></div>';
+  rejilla.replaceWith(dash);
+  vistas.forEach(([nombre, icono, el]) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<i class="fas ${icono}"></i> ${nombre}`;
+    b.onclick = () => {
+      vistas.forEach(v => v[2].classList.toggle('ver', v[2] === el));
+      [...$('dash-nav').children].forEach(x => x.classList.toggle('activo', x === b));
+      $('dash-abrir').innerHTML = `<i class="fas fa-bars"></i> ${nombre}`;
+      $('dash-nav').classList.remove('open');
+      panel.scrollTop = 0;
+    };
+    $('dash-nav').appendChild(b);
+    $('dash-main').appendChild(el);
+  });
+  $('dash-nav').firstChild.click();
+  $('dash-abrir').onclick = () => $('dash-nav').classList.add('open');
+
+  /* Cerrar menús al tocar fuera */
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#menuItems, #hamburgerBtn')) closeMenu();
+    if (!e.target.closest('#dash-nav, #dash-abrir')) $('dash-nav').classList.remove('open');
+  });
+
+  /* 2. LA PERSONA ENVÍA SU NÚMERO */
+  const timbre = document.querySelector('.menu-timbre');
+  let ultimo = 0;
+  timbre.onclick = async () => {
+    closeMenu();
+    if (Date.now() - ultimo < 30000) return Swal.fire({ ...estilo, title:'Ya recibimos tu número' });
+    const r = await Swal.fire({ ...estilo, title:'Cuéntanos tu idea',
+      html:'<input id="c-nom" class="swal2-input" placeholder="Tu nombre"><input id="c-tel" type="tel" class="swal2-input" placeholder="Tu número (0412...)">',
+      showCancelButton:true, confirmButtonText:'Enviar', cancelButtonText:'Cancelar',
+      preConfirm: () => {
+        const nombre = $('c-nom').value.trim(), tel = $('c-tel').value.trim();
+        if (!nombre || numero(tel).length < 10) return Swal.showValidationMessage('Escribe tu nombre y un número válido');
+        return { nombre, tel };
+      } });
+    if (!r.isConfirmed) return;
+    try {
+      await db.ref('contactos').push({ ...r.value, fecha:new Date().toLocaleString() });
+      await db.ref('alarma_evento').set({ id:Math.random(), tipo:'NUEVO CLIENTE', info:`${r.value.nombre} - ${r.value.tel}`, timestamp:Date.now() });
+      ultimo = Date.now();
+      Swal.fire({ ...estilo, icon:'success', title:'Número enviado', text:'Pronto te escribimos.' });
+    } catch (e) { Swal.fire({ ...estilo, icon:'error', title:'No se envió', text:e.message }); }
+  };
+
+  /* Solicitudes dentro de Pedidos */
+  const caja = document.createElement('div');
+  caja.className = 'space-y-2 mb-6';
+  $('lista-pedidos').before(caja);
+  db.ref('contactos').on('value', snap => {
+    caja.innerHTML = '';
+    snap.forEach(c => {
+      const d = c.val(), fila = document.createElement('div');
+      fila.className = 'bg-white/10 rounded-2xl p-4 text-xs flex flex-wrap gap-3 items-center justify-between';
+      fila.innerHTML = `<span><b>${esc(d.nombre)}</b> pide contacto<br>${esc(d.fecha)}</span>`;
+      const ok = document.createElement('button');
+      ok.textContent = 'Atendido'; ok.className = 'text-red-400 font-bold';
+      ok.onclick = () => confirm('¿Quitar esta solicitud?') && c.ref.remove();
+      fila.append(botonWA(d.tel, d.nombre), ok);
+      caja.prepend(fila);
+    });
+  });
+
+  /* Botón de WhatsApp en cada pedido */
+  const lista = $('lista-pedidos');
+  new MutationObserver(() => {
+    lista.querySelectorAll('p').forEach(p => {
+      if (p.dataset.wa || !p.textContent.trim().startsWith('Pago:')) return;
+      p.dataset.wa = 1;
+      const tel = p.textContent.split('|').pop().trim();
+      const nombre = p.parentElement.firstElementChild.textContent.replace('Cliente:', '').trim();
+      if (numero(tel).length >= 10) p.after(botonWA(tel, nombre));
+    });
+  }).observe(lista, { childList:true, subtree:true });
+
+  /* El pedido de la web llega al WhatsApp de RS ART, no al del cliente */
+  const abrir = window.open.bind(window);
+  window.open = (url, ...resto) => {
+    if (String(url).includes(encodeURIComponent('*FACTURA RS ART STUDIO*')))
+      url = `https://wa.me/${numero(numeroWhatsApp)}?text=${String(url).split('?text=')[1]}`;
+    return abrir(url, ...resto);
+  };
+
+  /* 3. FACTURA DE CAJA: ESCRITA O PDF */
+  let ocupado = false;
+  window.registrarVentaCaja = async () => {
+    if (ocupado) return;
+    if (!ticketProductos.length) return Swal.fire({ ...estilo, text:'Agrega productos al ticket primero' });
+    ocupado = true;
+    try {
+      const items = ticketProductos.map(p => ({ ...p }));
+      const cliente = $('cliente-caja').value.trim() || 'Cliente sin nombre';
+      const tel = $('telefono-caja').value.trim();
+      const tasa = parseFloat($('conf-tasa').value) || tasaCambio;
+      const totalUSD = items.reduce((s, p) => s + p.precio * p.cantidad, 0), totalBs = totalUSD * tasa;
+      const fecha = new Date().toLocaleString();
+
+      await db.ref('pedidos').push({
+        items: items.map(p => ({ nombre:p.nombre, cantidad:p.cantidad, precioUSD:p.precio })),
+        totalUSD, totalBs, tasa, fecha, nombre:cliente, tel: tel || 'Sin número',
+        metodo:'CAJA REGISTRADORA', ref:'CAJA-' + Date.now(), obs:'Venta registrada desde caja', timestamp:Date.now(), status:'verde'
+      });
+      for (const i of items) await db.ref(`productos/${i.key}/stock`).transaction(s => (s || 0) - i.cantidad);
+      limpiarTicketCaja();
+
+      const texto = `📋 *FACTURA RS ART STUDIO - CAJA*\n👤 ${cliente}\n📅 ${fecha}\n\n` +
+        items.map(p => `${p.nombre} x${p.cantidad} = $${(p.precio * p.cantidad).toFixed(2)}`).join('\n') +
+        `\n\n💰 *TOTAL:* $${totalUSD.toFixed(2)} | Bs ${totalBs.toFixed(2)}\nTasa: Bs ${tasa}\n¡Gracias por tu compra!`;
+      const html = `<div style="background:#fff;color:#111;font-family:Arial;padding:30px">
+        <h1 style="font-size:28px;font-weight:900">RS ART STUDIO</h1><p>Factura<br>Cliente: ${esc(cliente)}<br>Teléfono: ${esc(tel)}<br>Fecha: ${esc(fecha)}</p>
+        <table style="width:100%;margin-top:20px;border-collapse:collapse">${items.map(p => `<tr style="border-bottom:1px solid #ccc"><td style="padding:8px">${esc(p.nombre)} x${p.cantidad}</td><td style="text-align:right">$${(p.precio * p.cantidad).toFixed(2)}</td></tr>`).join('')}</table>
+        <h2 style="text-align:right;margin-top:20px;font-size:20px">Total: $${totalUSD.toFixed(2)}<br>Bs ${totalBs.toFixed(2)}</h2><p>Tasa: Bs ${tasa}/USD</p></div>`;
+      const nombrePDF = `Factura_RSART_${Date.now()}.pdf`;
+      const blob = await html2pdf().set({ margin:10, filename:nombrePDF, jsPDF:{ unit:'mm', format:'a4' } }).from(html).outputPdf('blob');
+      const archivo = new File([blob], nombrePDF, { type:'application/pdf' });
+      const chat = m => abrir(`https://wa.me/${tel ? numero(tel) : ''}?text=${encodeURIComponent(m)}`, '_blank');
+
+      await Swal.fire({ ...estilo, icon:'success', title:'Venta registrada', text:'¿Cómo envías la factura?',
+        confirmButtonText:'Escrita', showDenyButton:true, denyButtonText:'Archivo PDF', denyButtonColor:'#6d28d9',
+        showCancelButton:true, cancelButtonText:'No enviar',
+        preConfirm: () => { chat(texto); },
+        preDeny: () => {
+          if (navigator.canShare?.({ files:[archivo] })) {
+            navigator.share({ files:[archivo], title:'Factura RS ART' }).catch(() => {});
+          } else {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = nombrePDF; a.click();
+            chat(`Hola ${cliente}, te enviamos tu factura de RS ART en PDF.`);
+          }
+        } });
+    } catch (e) {
+      Swal.fire({ ...estilo, icon:'error', title:'Algo falló', text:e.message + '. Revisa Pedidos antes de repetir la venta.' });
+    } finally { ocupado = false; }
+  };
+
+  /* 4. CORREO DIRECTO A GMAIL */
+  const correo = $('contacto-email');
+  const enviarCorreo = () => {
+    const para = correo.textContent.trim();
+    const asunto = encodeURIComponent('Archivos para RS ART');
+    const cuerpo = encodeURIComponent('Hola RS ART, les envío mis archivos.\nMi nombre:\nMi número:\nMi idea:');
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href = `mailto:${para}?subject=${asunto}&body=${cuerpo}`;
+    else abrir(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(para)}&su=${asunto}&body=${cuerpo}`, '_blank');
+  };
+  correo.style.cursor = 'pointer';
+  correo.onclick = enviarCorreo;
+  const boton = document.createElement('button');
+  boton.className = 'btn-magenta px-6 py-4 rounded-2xl font-black text-sm mt-4';
+  boton.innerHTML = '<i class="fas fa-envelope"></i> Enviar mis archivos por Gmail';
+  boton.onclick = enviarCorreo;
+  correo.closest('.space-y-4').after(boton);
+});
+</script>
+<!-- ===== FIN MEJORAS RS ART 2 ===== -->
 </body>
 </html>
